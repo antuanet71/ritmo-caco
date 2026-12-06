@@ -116,7 +116,7 @@ function renderHome() {
     ${list.map(w => { const st = buildSteps(w); return `
       <article class="card wcard">
         <div class="t">${esc(w.title)}</div>
-        <div class="meta num"><span>${new Date(w.date).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}</span><span>${fmtLong(total(w))}</span><span>${st.length} intervalos</span>${w.warnings && w.warnings.length ? `<span style="color:var(--warn-ink)">${w.warnings.length} aviso${w.warnings.length > 1 ? 's' : ''}</span>` : ''}</div>
+        <div class="meta num"><span>${new Date(w.date).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}</span><span><b>${hasDistW(w) ? '≈ ' : ''}${fmtLong(total(w))}</b></span><span>${st.length} intervalos</span>${w.warnings && w.warnings.length ? `<span style="color:var(--warn-ink)">${w.warnings.length} aviso${w.warnings.length > 1 ? 's' : ''}</span>` : ''}</div>
         ${timeline(st)}
         <div class="actions"><button class="btn" data-act="edit" data-id="${w.id}">Revisar</button><button class="btn primary" data-act="start" data-id="${w.id}">${ICON.play} Empezar</button></div>
       </article>`; }).join('')}
@@ -161,9 +161,12 @@ function renderEditor() {
     ${draftIsNew ? '' : `<button class="btn ghost danger" data-act="delete" style="align-self:flex-start">Borrar entrenamiento</button>`}
   </div>`;
 }
+const hasDistW = w => w.sections.some(s => s.items.some(it => it.kind === 'group' ? it.items.some(x => x.dist) : it.dist));
 function summaryHTML(w, steps, tot) {
-  return `<div><div class="lbl">Total</div><div class="big">${fmt(tot)}</div></div>
+  const end = new Date(Date.now() + tot * 1000).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  return `<div><div class="lbl">Duración${hasDistW(w) ? ' estimada' : ''}</div><div class="big">${hasDistW(w) ? '≈' : ''}${fmt(tot)}</div></div>
     <div><div class="lbl">Intervalos</div><div class="big">${steps.length}</div></div>
+    <div><div class="lbl">Si empiezas ya, acabas a las</div><div class="big">${end}</div></div>
     ${w.declaredText ? `<div class="muted" style="padding-bottom:6px">El mensaje decía ${esc(w.declaredText)}</div>` : ''}`;
 }
 const RPE_OPTS = ['', '1', '2', '3', '4', '4-5', '5', '5-6', '6', '6-7', '7', '7-8', '8', '8-9', '9', '10'];
