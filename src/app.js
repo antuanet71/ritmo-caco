@@ -459,6 +459,7 @@ function hav(a, b) { const r = Math.PI / 180, dLa = (b.latitude - a.latitude) * 
 function stopGps() { try { if (R.watch != null) navigator.geolocation.clearWatch(R.watch); } catch (e) {} R.watch = null; }
 function stepDone(st) { return gpsStep(st) ? distFrac(st) >= 1 : elapsed() >= st.dur; }
 function tick() {
+  if (!R.wl && !R.done && document.visibilityState === 'visible' && Date.now() - (R.wlTry || 0) > 5000) { R.wlTry = Date.now(); wake(); }
   if (runEl.hidden || R.done || !R.steps.length) return;
   let st = R.steps[R.idx], moved = false;
   while (!R.paused && stepDone(st)) {
@@ -604,4 +605,14 @@ $('#r-lock').onclick = () => { $('#pocket').hidden = false; render(); };
 })();
 
 renderHome();
+(() => {
+  const a = store.get('rc.active', null);
+  const rw = a && Date.now() - a.at < 4 * 3600e3 && workouts.find(x => x.id === a.wid);
+  if (!rw) return;
+  const c = $('#confirm');
+  c.innerHTML = `<div class="box"><h3>Tu entreno sigue en marcha</h3><p class="muted" style="margin:0">${esc(rw.title)}. El tiempo ha seguido contando.</p><button class="btn primary big" id="c-go">Seguir entrenando</button><button class="btn ghost" id="c-drop">Descartar</button></div>`;
+  c.hidden = false;
+  $('#c-go').onclick = () => { c.hidden = true; startRun(rw, store.get('rc.active', a)); };
+  $('#c-drop').onclick = () => { c.hidden = true; store.del('rc.active'); renderHome(); };
+})();
 })();
