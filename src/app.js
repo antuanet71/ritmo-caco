@@ -432,7 +432,7 @@ function startRun(w, resume) {
   R.idx = resume ? Math.min(resume.idx, R.steps.length - 1) : 0;
   R.paused = !!(resume && resume.paused); R.pe = resume ? resume.pe || 0 : 0;
   R.t0 = resume && !resume.paused ? resume.t0 : Date.now() - R.pe * 1000;
-  R.pre = false; R.beeped = -1; R.done = false; R.gd = 0; R.last = null;
+  R.pre = false; R.half = false; R.beeped = -1; R.done = false; R.gd = 0; R.last = null;
   runEl.classList.remove('done-screen');
   $('#r-tl').innerHTML = R.steps.map(s => `<i class="${tclass(s)}" style="flex:${Math.max(1, s.dur)};background:var(--c)"></i>`).join('');
   runEl.hidden = false; document.body.style.overflow = 'hidden';
@@ -448,10 +448,17 @@ function startGps() {
   R.gpsOn = true;
   try {
     R.watch = navigator.geolocation.watchPosition(p => {
-      const c = p.coords; if (c.accuracy > 50) return;
+      // filtro anti-ruido: solo suma cuando te alejas del último punto fijo más que el error del GPS,
+      // y descarta saltos imposibles (más de 9 m/s)
+      const c = p.coords, ts = p.timestamp || Date.now();
+      if (c.accuracy > 40) return;
       R.fixAt = Date.now();
-      if (R.last && !R.paused) { const d = hav(R.last, c); if (d > 1.5 && d < 120) R.gd += d; }
-      R.last = { latitude: c.latitude, longitude: c.longitude };
+      R.buf = (R.buf || []).concat([{ latitude: c.latitude, longitude: c.longitude }]).slice(-5);
+      const pt = { latitude: R.buf.reduce((x, q) => x + q.latitude, 0) / R.buf.length, longitude: R.buf.reduce((x, q) => x + q.longitude, 0) / R.buf.length, ts };
+      if (!R.last || R.paused) { R.last = pt; return; }
+      const d = hav(R.last, pt), dt = Math.max(0.5, (ts - R.last.ts) / 1000);
+      if (d / dt > 9) { R.buf = []; R.last = null; return; }
+      if (d >= Math.max(4, Math.min(c.accuracy, 25) * 0.6)) { R.gd += d; R.last = pt; }
     }, err => { if (err && err.code === 1 && R.gpsOn) { R.gpsOn = false; toast('Sin permiso de ubicación: uso el tiempo estimado', 4000); } }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
   } catch (e) { R.gpsOn = false; }
 }
@@ -464,12 +471,16 @@ function tick() {
   let st = R.steps[R.idx], moved = false;
   while (!R.paused && stepDone(st)) {
     if (gpsStep(st)) { R.t0 = Date.now(); R.gd = 0; } else R.t0 += st.dur * 1000;
-    R.idx++; moved = true; R.pre = false; R.beeped = -1;
+    R.idx++; moved = true; R.pre = false; R.half = false; R.beeped = -1;
     if (R.idx >= R.steps.length) { finish(); return; }
     st = R.steps[R.idx];
     if (Date.now() - R.t0 > 3600e3) { R.t0 = Date.now(); }
   }
   if (moved) { beep('go'); announce(); persist(); mediaSession(); }
+  if (!R.paused && !R.half && st.dur >= 180) {
+    const fr = gpsStep(st) ? distFrac(st) : elapsed() / st.dur;
+    if (fr >= 0.5 && fr < 0.9) { R.half = true; halfway(st); }
+  }
   if (!R.paused) {
     if (useGps(st)) {
       const remM = st.dist - R.gd;
@@ -497,6 +508,10 @@ function announce(first) {
   p.push(stepSpoken(st));
   if (S.detail === 'full') p.push(left === 0 ? 'Es el último intervalo' : left === 1 ? 'Queda 1 intervalo después de este' : `Quedan ${left} intervalos después de este`);
   say(p.join('. ') + '.', true);
+}
+function halfway(st) {
+  const left = useGps(st) ? sayDist(Math.round((st.dist - R.gd) / 10) * 10) : sayDur(Math.round((st.dur - elapsed()) / 5) * 5);
+  say(`Mitad del intervalo. Quedan ${left}.`);
 }
 function prewarn(when) {
   const st = R.steps[R.idx], nx = R.steps[R.idx + 1];
@@ -542,7 +557,7 @@ function jump(d) {
   const e = elapsed();
   if (d < 0 && e > 5 && !useGps(R.steps[R.idx])) { /* reinicia el actual */ }
   else R.idx = Math.max(0, Math.min(R.steps.length - 1, R.idx + d));
-  R.t0 = Date.now(); R.pe = 0; R.gd = 0; R.pre = false; R.beeped = -1;
+  R.t0 = Date.now(); R.pe = 0; R.gd = 0; R.pre = false; R.half = false; R.beeped = -1;
   beep('go'); announce(); persist(); render(); mediaSession();
 }
 function render() {
