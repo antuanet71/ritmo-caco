@@ -486,7 +486,7 @@ const ICON = {
 };
 
 /* ---------- ajustes ---------- */
-const DEFAULTS = { voice: true, voiceURI: '', rate: 1, prewarn: 10, beeps: true, detail: 'full', paceRun: 420, paceWalk: 600, gps: true, theme: '', duck: true };
+const DEFAULTS = { voice: true, voiceURI: '', rate: 1, prewarn: 10, beeps: true, detail: 'full', paceRun: 420, paceWalk: 600, gps: true, theme: '', duck: true, bg: false };
 let S = Object.assign({}, DEFAULTS, store.get('rc.settings', {}));
 const saveS = () => store.set('rc.settings', S);
 if (S.theme) document.documentElement.setAttribute('data-theme', S.theme);
@@ -784,6 +784,7 @@ function renderSettings() {
     <div class="set"><label for="s-rate">Velocidad de la voz<small class="num" id="s-rate-v">${S.rate.toFixed(1)}×</small></label><input type="range" id="s-rate" min="0.7" max="1.4" step="0.1" value="${S.rate}" style="width:45%"></div>
     <div class="set"><label>Qué dice al empezar<small>${S.detail === 'full' ? 'Tipo, duración, esfuerzo, bloque y cuántos quedan' : 'Tipo, duración y esfuerzo'}</small></label><div class="seg"><button data-act="detail" data-v="full" aria-pressed="${S.detail === 'full'}">Todo</button><button data-act="detail" data-v="short" aria-pressed="${S.detail === 'short'}">Breve</button></div></div>
     <div class="set"><label>Aviso del siguiente<small>Segundos antes de acabar</small></label><div class="seg">${[5, 10, 15, 20].map(n => `<button data-act="prewarn" data-v="${n}" aria-pressed="${S.prewarn === n}">${n}</button>`).join('')}</div></div>
+    <div class="set"><label for="s-bg">Seguir con la pantalla apagada<small>Mantiene un audio silencioso de fondo. En Android baja la música todo el rato, por eso viene desactivado</small></label><input class="switch" type="checkbox" id="s-bg" ${S.bg ? 'checked' : ''}></div>
     <div class="set"><label for="s-duck">Bajar la música en los avisos<small>Prueba: en Chrome para Android suele bajar Spotify o YouTube Music mientras habla</small></label><input class="switch" type="checkbox" id="s-duck" ${S.duck ? 'checked' : ''}></div>
     <div class="set"><label for="s-beeps">Pitidos 3-2-1<small>Antes de cada cambio</small></label><input class="switch" type="checkbox" id="s-beeps" ${S.beeps ? 'checked' : ''}></div>
     <button class="btn" data-act="test-voice">${ICON.voiceOn} Probar la voz</button>
@@ -794,8 +795,8 @@ function renderSettings() {
     <div class="set"><label>Tema</label><div class="seg"><button data-act="theme" data-v="" aria-pressed="${!S.theme}">Auto</button><button data-act="theme" data-v="light" aria-pressed="${S.theme === 'light'}">Claro</button><button data-act="theme" data-v="dark" aria-pressed="${S.theme === 'dark'}">Oscuro</button></div></div>
     <div class="info">
       <h3>Con el móvil bloqueado</h3>
-      <p>Al empezar, la app mantiene la pantalla encendida y reproduce un audio silencioso para que el navegador no la duerma. Lo más fiable es dejar la pantalla encendida con el candado de la pantalla de carrera: la pone en negro y no hace caso a toques en el bolsillo.</p>
-      <p><b>Android (Chrome):</b> si bloqueas el móvil, los pitidos siguen y la voz suele seguir, pero algunos móviles con ahorro de batería agresivo pausan la página. Quita el ahorro de batería a Chrome. Si un aviso se pierde, al volver la app se pone al día con el tiempo real.</p>
+      <p>Al empezar, la app mantiene la pantalla encendida. Lo más fiable es dejar la pantalla encendida con el candado de la pantalla de carrera: la pone en negro y no hace caso a toques en el bolsillo.</p>
+      <p><b>Android (Chrome):</b> si apagas la pantalla, Chrome puede dormir la página. Activa "Seguir con la pantalla apagada" si lo necesitas, sabiendo que bajará la música. Además, algunos móviles con ahorro de batería agresivo pausan la página. Quita el ahorro de batería a Chrome. Si un aviso se pierde, al volver la app se pone al día con el tiempo real.</p>
       <p><b>iPhone (Safari):</b> con la pantalla bloqueada iOS suele parar la voz. Usa el candado de la app.</p>
       <p>El botón de pausa de los auriculares pausa y reanuda el entreno.</p>
     </div>
@@ -803,6 +804,7 @@ function renderSettings() {
   sh.hidden = false;
   const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
   on('s-voice', 'change', e => { S.voice = e.target.checked; saveS(); });
+  on('s-bg', 'change', e => { S.bg = e.target.checked; saveS(); });
   on('s-duck', 'change', e => { S.duck = e.target.checked; saveS(); });
   on('s-beeps', 'change', e => { S.beeps = e.target.checked; saveS(); });
   on('s-gps', 'change', e => { S.gps = e.target.checked; saveS(); });
@@ -821,13 +823,14 @@ function silentWav(secs = 2) {
   const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
   w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
-  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, (Math.random() * 6 - 3) | 0, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, 0, true);
   let bin = ''; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
   return 'data:audio/wav;base64,' + btoa(bin);
 }
 function primeAudio() {
   try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {}
-  try { if (!keep) { keep = new Audio(silentWav()); keep.loop = true; keep.volume = 0.05; } keep.play().catch(() => {}); } catch (e) {}
+  // audio continuo solo si se pide seguir con pantalla apagada: en Android baja la música todo el rato
+  try { if (S.bg) { if (!keep) { keep = new Audio(silentWav()); keep.loop = true; keep.volume = 0.05; } keep.play().catch(() => {}); } else if (keep) keep.pause(); } catch (e) {}
   try { if (S.duck && !duckEl) { duck(); } } catch (e) {}
   try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
 }
@@ -894,7 +897,7 @@ function startRun(w, resume) {
   clearInterval(R.timer); R.timer = setInterval(tick, 200);
 }
 async function wake() { try { if ('wakeLock' in navigator && !R.wl) { R.wl = await navigator.wakeLock.request('screen'); R.wl.addEventListener('release', () => R.wl = null); } } catch (e) { R.wl = null; } }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !runEl.hidden && !R.done) { wake(); if (keep && keep.paused) keep.play().catch(() => {}); tick(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !runEl.hidden && !R.done) { wake(); if (S.bg && keep && keep.paused) keep.play().catch(() => {}); tick(); } });
 function startGps() {
   R.gpsOn = false;
   if (!S.gps || !R.steps.some(s => s.dist) || !('geolocation' in navigator)) return;
