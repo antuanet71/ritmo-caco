@@ -385,7 +385,7 @@ function beep(kind) {
   if (!S.beeps || !ac) return;
   try {
     const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
-    const f = { tick: 740, go: 1046, end: 523 }[kind] || 740, d = kind === 'tick' ? 0.13 : 0.45;
+    const f = { tick: 740, go: 1046, end: 523, min: 880 }[kind] || 740, d = kind === 'tick' || kind === 'min' ? 0.13 : 0.45;
     o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.05);
     if (kind === 'go') { const o2 = ac.createOscillator(), g2 = ac.createGain(); o2.frequency.value = 1318; g2.gain.setValueAtTime(0.0001, t + 0.16); g2.gain.exponentialRampToValueAtTime(0.4, t + 0.18); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.6); o2.connect(g2).connect(ac.destination); o2.start(t + 0.15); o2.stop(t + 0.65); }
@@ -435,7 +435,7 @@ function startRun(w, resume) {
   R.idx = resume ? Math.min(resume.idx, R.steps.length - 1) : 0;
   R.paused = !!(resume && resume.paused); R.pe = resume ? resume.pe || 0 : 0;
   R.t0 = resume && !resume.paused ? resume.t0 : Date.now() - R.pe * 1000;
-  R.pre = false; R.half = false; R.beeped = -1; R.done = false; R.gd = 0; R.last = null;
+  R.pre = false; R.half = false; R.minB = 0; R.beeped = -1; R.done = false; R.gd = 0; R.last = null;
   runEl.classList.remove('done-screen');
   $('#r-tl').innerHTML = R.steps.map(s => `<i class="${tclass(s)}" style="flex:${Math.max(1, s.dur)};background:var(--c)"></i>`).join('');
   runEl.hidden = false; document.body.style.overflow = 'hidden';
@@ -474,12 +474,18 @@ function tick() {
   let st = R.steps[R.idx], moved = false;
   while (!R.paused && stepDone(st)) {
     if (gpsStep(st)) { R.t0 = Date.now(); R.gd = 0; } else R.t0 += st.dur * 1000;
-    R.idx++; moved = true; R.pre = false; R.half = false; R.beeped = -1;
+    R.idx++; moved = true; R.pre = false; R.half = false; R.minB = 0; R.beeped = -1;
     if (R.idx >= R.steps.length) { finish(); return; }
     st = R.steps[R.idx];
     if (Date.now() - R.t0 > 3600e3) { R.t0 = Date.now(); }
   }
   if (moved) { beep('go'); announce(); persist(); mediaSession(); }
+  // pitido sencillo en cada minuto cumplido del intervalo (no en los últimos 5 s, donde va el 3-2-1)
+  if (!R.paused && !gpsStep(st)) {
+    const m = Math.floor(elapsed() / 60);
+    if (m > (R.minB || 0) && st.dur - elapsed() > 5) { R.minB = m; beep('min'); }
+    else if (m > (R.minB || 0)) R.minB = m;
+  }
   if (!R.paused && !R.half && st.dur >= 180) {
     const fr = gpsStep(st) ? distFrac(st) : elapsed() / st.dur;
     if (fr >= 0.5 && fr < 0.9) { R.half = true; halfway(st); }
@@ -560,7 +566,7 @@ function jump(d) {
   const e = elapsed();
   if (d < 0 && e > 5 && !useGps(R.steps[R.idx])) { /* reinicia el actual */ }
   else R.idx = Math.max(0, Math.min(R.steps.length - 1, R.idx + d));
-  R.t0 = Date.now(); R.pe = 0; R.gd = 0; R.pre = false; R.half = false; R.beeped = -1;
+  R.t0 = Date.now(); R.pe = 0; R.gd = 0; R.pre = false; R.half = false; R.minB = 0; R.beeped = -1;
   beep('go'); announce(); persist(); render(); mediaSession();
 }
 function render() {
