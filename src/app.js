@@ -30,7 +30,7 @@ const ICON = {
 };
 
 /* ---------- ajustes ---------- */
-const DEFAULTS = { voice: true, voiceURI: '', rate: 1, prewarn: 10, beeps: true, detail: 'full', paceRun: 420, paceWalk: 600, gps: true, theme: '', duck: true, bg: false };
+const DEFAULTS = { voice: true, voiceURI: '', rate: 1, prewarn: 10, beeps: true, detail: 'full', paceRun: 420, paceWalk: 600, gps: true, theme: '', duck: true, bg: false, minBeep: true, half: true };
 let S = Object.assign({}, DEFAULTS, store.get('rc.settings', {}));
 const saveS = () => store.set('rc.settings', S);
 if (S.theme) document.documentElement.setAttribute('data-theme', S.theme);
@@ -333,6 +333,8 @@ function renderSettings() {
     <div class="set"><label>Aviso del siguiente<small>Segundos antes de acabar</small></label><div class="seg">${[5, 10, 15, 20].map(n => `<button data-act="prewarn" data-v="${n}" aria-pressed="${S.prewarn === n}">${n}</button>`).join('')}</div></div>
     <div class="set"><label for="s-bg">Seguir con la pantalla apagada<small>Mantiene un audio silencioso de fondo. En Android baja la música todo el rato, por eso viene desactivado</small></label><input class="switch" type="checkbox" id="s-bg" ${S.bg ? 'checked' : ''}></div>
     <div class="set"><label for="s-duck">Bajar la música en los avisos<small>Prueba: en Chrome para Android suele bajar Spotify o YouTube Music mientras habla</small></label><input class="switch" type="checkbox" id="s-duck" ${S.duck ? 'checked' : ''}></div>
+    <div class="set"><label for="s-minbeep">Pitido cada minuto<small>Un pitido corto al cumplir cada minuto del intervalo</small></label><input class="switch" type="checkbox" id="s-minbeep" ${S.minBeep ? 'checked' : ''}></div>
+    <div class="set"><label for="s-half">Aviso a mitad del intervalo<small>En intervalos de 3 minutos o más, dice lo que queda</small></label><input class="switch" type="checkbox" id="s-half" ${S.half ? 'checked' : ''}></div>
     <div class="set"><label for="s-beeps">Pitidos 3-2-1<small>Antes de cada cambio</small></label><input class="switch" type="checkbox" id="s-beeps" ${S.beeps ? 'checked' : ''}></div>
     <button class="btn" data-act="test-voice">${ICON.voiceOn} Probar la voz</button>
     <h2 style="margin-top:6px">Series por distancia</h2>
@@ -353,6 +355,8 @@ function renderSettings() {
   on('s-voice', 'change', e => { S.voice = e.target.checked; saveS(); });
   on('s-bg', 'change', e => { S.bg = e.target.checked; saveS(); });
   on('s-duck', 'change', e => { S.duck = e.target.checked; saveS(); });
+  on('s-minbeep', 'change', e => { S.minBeep = e.target.checked; saveS(); });
+  on('s-half', 'change', e => { S.half = e.target.checked; saveS(); });
   on('s-beeps', 'change', e => { S.beeps = e.target.checked; saveS(); });
   on('s-gps', 'change', e => { S.gps = e.target.checked; saveS(); });
   on('s-vsel', 'change', e => { S.voiceURI = e.target.value; saveS(); });
@@ -483,10 +487,10 @@ function tick() {
   // pitido sencillo en cada minuto cumplido del intervalo (no en los últimos 5 s, donde va el 3-2-1)
   if (!R.paused && !gpsStep(st)) {
     const m = Math.floor(elapsed() / 60);
-    if (m > (R.minB || 0) && st.dur - elapsed() > 5) { R.minB = m; beep('min'); }
+    if (m > (R.minB || 0) && st.dur - elapsed() > 5 && S.minBeep) { R.minB = m; beep('min'); }
     else if (m > (R.minB || 0)) R.minB = m;
   }
-  if (!R.paused && !R.half && st.dur >= 180) {
+  if (!R.paused && !R.half && S.half && st.dur >= 180) {
     const fr = gpsStep(st) ? distFrac(st) : elapsed() / st.dur;
     if (fr >= 0.5 && fr < 0.9) { R.half = true; halfway(st); }
   }
